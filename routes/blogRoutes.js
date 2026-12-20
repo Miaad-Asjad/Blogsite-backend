@@ -1,80 +1,86 @@
-import express from 'express';
-import multer from 'multer';
-import path from 'path';
+
+import express from "express";
+
 import {
   getAllBlogs,
   createBlog,
   getComments,
   addComment,
-  updateComment,  
+  updateComment,
   getBlogById,
   getBlogsByUser,
   getBlogsByCategorySlug,
   deleteBlog,
   updateBlog,
-} from '../controllers/blogController.js';
-import authenticate from '../middleware/authenticate.js';
+} from "../controllers/blogController.js";
+
+import authenticate from "../middleware/authenticate.js";
+import { upload } from "../middleware/upload.js";
 
 const router = express.Router();
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, 'uploads/'),
-  filename: (_req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`),
-});
+// Get all blogs
+router.get("/", getAllBlogs);
 
-
-const upload = multer({
-  storage,
-  fileFilter: (_req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    const allowed = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
-    if (!allowed.includes(ext)) {
-      return cb(new Error('Only image files are allowed'));
-    }
-    cb(null, true);
-  },
-});
-
-//Get all blogs
-router.get('/', getAllBlogs);
-
+// Create blog
 router.post(
-  '/',
+  "/",
   authenticate,
-  upload.single('image'),
+  upload.single("image"),
   (req, res, next) => {
     const { title, description, category } = req.body;
+
     if (!title || !description || !category) {
-      return res.status(400).json({ message: 'Title, description, and category are required.' });
+      return res.status(400).json({
+        message: "Title, description, and category are required.",
+      });
     }
+
     next();
   },
   createBlog
 );
 
-// TinyMCE image upload endpoint
-router.post('/upload-image', upload.single('file'), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ message: 'No image uploaded' });
-  }
-  const fileUrl = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
-  res.status(200).json({ location: fileUrl }); 
-});
+// TinyMCE image upload
+router.post(
+  "/upload-image",
+  upload.single("file"),
+  (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({
+        message: "No image uploaded",
+      });
+    }
 
-// Get blogs by category slug
-router.get('/category/:slug', getBlogsByCategorySlug);
+    res.status(200).json({
+      location: req.file.path,
+    });
+  }
+);
+
+// Get blogs by category
+router.get("/category/:slug", getBlogsByCategorySlug);
 
 // Get blogs by user
-router.get('/user/:userId', getBlogsByUser);
+router.get("/user/:userId", getBlogsByUser);
 
-// Get blog details by ID
-router.get('/:id', getBlogById);
+// Get blog details
+router.get("/:id", getBlogById);
 
 // Comments
-router.get('/:id/comments', getComments); 
-router.post('/:id/comments', authenticate, addComment); 
-router.put('/:id/comments/:commentId', authenticate, updateComment); 
-router.put("/:id", authenticate, updateBlog);
+router.get("/:id/comments", getComments);
+router.post("/:id/comments", authenticate, addComment);
+router.put("/:id/comments/:commentId", authenticate, updateComment);
+
+// Update blog
+router.put(
+  "/:id",
+  authenticate,
+  upload.single("image"),
+  updateBlog
+);
+
+// Delete blog
 router.delete("/:id", authenticate, deleteBlog);
 
 export default router;

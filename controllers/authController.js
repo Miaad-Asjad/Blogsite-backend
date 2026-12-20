@@ -51,22 +51,23 @@ const generateVerificationCode = () => Math.floor(100000 + Math.random() * 90000
 
 
 
+
 export const registerUser = async (req, res) => {
   try {
     const { name, username, email, password } = req.body;
 
-    
-    const profilePicture = req.file
-      ? `${req.protocol}://${req.get("host")}/uploads/${req.file.filename}`
-      : "";
+    // Cloudinary URL
+    const profilePicture = req.file ? req.file.path : "";
 
     const existingUser = await User.findOne({ email });
+
     if (existingUser) {
-      return res.status(400).json({ message: "Email is already in use" });
+      return res.status(400).json({
+        message: "Email is already in use",
+      });
     }
 
-    
-    const verificationCode = generateVerificationCode(); 
+    const verificationCode = generateVerificationCode();
     const hashedCode = await bcrypt.hash(verificationCode, 10);
 
     const newUser = new User({
@@ -76,12 +77,11 @@ export const registerUser = async (req, res) => {
       password,
       profilePicture,
       emailVerificationCode: hashedCode,
-      emailVerificationCodeExpires: Date.now() + 10 * 60 * 1000, s
+      emailVerificationCodeExpires: Date.now() + 10 * 60 * 1000,
     });
 
     await newUser.save();
 
-    
     await sendVerificationEmail(email, verificationCode, name);
 
     res.status(201).json({
@@ -89,10 +89,14 @@ export const registerUser = async (req, res) => {
     });
 
   } catch (error) {
-    res.status(500).json({ message: "Registration failed", error: error.message });
+    console.error("Registration Error:", error);
+
+    res.status(500).json({
+      message: "Registration failed",
+      error: error.message,
+    });
   }
 };
-
 
 
 export const verifyEmail = async (req, res) => {

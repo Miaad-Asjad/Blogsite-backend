@@ -16,24 +16,35 @@ export const getAllBlogs = async (_req, res) => {
 };
 
 // Create Blog with image and category
+
 export const createBlog = async (req, res) => {
   const { title, description, category: categorySlug } = req.body;
 
   if (!req.user?.id) {
-    return res.status(401).json({ message: 'Unauthorized: No user info found' });
+    return res.status(401).json({
+      message: "Unauthorized: No user info found",
+    });
   }
 
   if (!categorySlug) {
-    return res.status(400).json({ message: 'Category is required' });
+    return res.status(400).json({
+      message: "Category is required",
+    });
   }
 
   try {
-    const category = await Category.findOne({ slug: categorySlug });
+    const category = await Category.findOne({
+      slug: categorySlug,
+    });
+
     if (!category) {
-      return res.status(400).json({ message: 'Category not found' });
+      return res.status(400).json({
+        message: "Category not found",
+      });
     }
 
-    const image = req.file ? req.file.filename : null;
+    // Cloudinary image URL
+    const image = req.file ? req.file.path : null;
 
     const newBlog = new Blog({
       title,
@@ -44,11 +55,18 @@ export const createBlog = async (req, res) => {
     });
 
     await newBlog.save();
+
     res.status(201).json(newBlog);
   } catch (err) {
-    res.status(400).json({ message: 'Failed to create blog' });
+    console.error("Create Blog Error:", err);
+
+    res.status(400).json({
+      message: "Failed to create blog",
+      error: err.message,
+    });
   }
 };
+
 
 
 // Get Single Blog by ID
@@ -224,27 +242,47 @@ export const deleteBlog = async (req, res) => {
   }
 };
 
+
 export const updateBlog = async (req, res) => {
   const blogId = req.params.id;
   const userId = req.user.id;
 
   try {
     const blog = await Blog.findById(blogId);
-    if (!blog) return res.status(404).json({ message: "Blog not found" });
 
-    if (blog.author.toString() !== userId)
-      return res.status(403).json({ message: "Unauthorized" });
+    if (!blog) {
+      return res.status(404).json({
+        message: "Blog not found",
+      });
+    }
 
-    const { title, description, category, image } = req.body;
+    if (blog.author.toString() !== userId) {
+      return res.status(403).json({
+        message: "Unauthorized",
+      });
+    }
 
-    blog.title = title || blog.title;
-    blog.description = description || blog.description;
-    blog.category = category || blog.category;
-    blog.image = image || blog.image;
+    const { title, description, category } = req.body;
+
+    if (title) blog.title = title;
+    if (description) blog.description = description;
+    if (category) blog.category = category;
+
+    // Replace image only when a new file is uploaded
+    if (req.file) {
+      blog.image = req.file.path;
+    }
 
     await blog.save();
+
     res.status(200).json(blog);
   } catch (err) {
-    res.status(500).json({ message: "Something went wrong" });
+    console.error("Update Blog Error:", err);
+
+    res.status(500).json({
+      message: "Something went wrong",
+      error: err.message,
+    });
   }
 };
+

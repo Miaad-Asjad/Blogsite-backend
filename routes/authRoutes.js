@@ -19,13 +19,15 @@ import { generateAccessToken, generateRefreshToken } from '../utils/generateToke
 
 const router = express.Router();
 
-// Multer Upload Error Handler
+
 const handleUploadError = (err, _req, res, next) => {
-  if (err instanceof multer.MulterError) {
-    return res.status(400).json({ message: err.message });
-  } else if (err) {
-    return res.status(500).json({ message: "Server error during file upload", error: err.message });
+  if (err) {
+    return res.status(400).json({
+      message: "Image upload failed",
+      error: err.message,
+    });
   }
+
   next();
 };
 
