@@ -31,15 +31,14 @@ const handlebarOptions = {
 transporter.use("compile", hbs(handlebarOptions));
 
 
-export const sendVerificationEmail = async (to, code, name) => {
-  return transporter.sendMail({
+const sendVerificationEmail = (email, code, name) =>
+  sendMailPromise({
     from: `"WordSphere Support" <${process.env.EMAIL_USER}>`,
-    to,
-    subject: "Verify your WordSphere email",
-    template: "verifyEmail", 
+    to: email,
+    subject: 'Verify Your WordSphere Email',
+    template: 'verifyCode',
     context: { name, code },
   });
-};
 
 
 
