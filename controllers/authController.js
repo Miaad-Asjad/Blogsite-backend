@@ -1,4 +1,4 @@
-import jwt from 'jsonwebtoken';
+// import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import nodemailer from 'nodemailer';
 import path from 'path';
@@ -8,10 +8,8 @@ import User from '../models/User.js';
 import crypto from "crypto"; 
 import mongoose from 'mongoose';
 
-
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
 
 const transporter = nodemailer.createTransport({
   service: 'gmail',
@@ -30,7 +28,6 @@ transporter.use('compile', hbs({
   viewPath: path.resolve(__dirname, '../views/emails'),
   extName: '.hbs',
 }));
-
 
 const sendMailPromise = (options) => {
   return new Promise((resolve, reject) => {
@@ -59,17 +56,15 @@ const generateRefreshToken = (user) =>
 
 const generateVerificationCode = () => Math.floor(100000 + Math.random() * 900000).toString();
 
-
-
-
 export const registerUser = async (req, res) => {
   try {
     const { name, username, email, password } = req.body;
+    const normalizedEmail = String(email || '').trim().toLowerCase();
 
     // Cloudinary URL
     const profilePicture = req.file ? req.file.path : "";
 
-    const existingUser = await User.findOne({ email });
+    const existingUser = await User.findOne({ email: normalizedEmail });
 
     if (existingUser) {
       return res.status(400).json({
@@ -81,9 +76,9 @@ export const registerUser = async (req, res) => {
     const hashedCode = await bcrypt.hash(verificationCode, 10);
 
     const newUser = new User({
-      name,
-      username,
-      email,
+      name: String(name || '').trim(),
+      username: String(username || '').trim().toLowerCase(),
+      email: normalizedEmail,
       password,
       profilePicture,
       emailVerificationCode: hashedCode,
@@ -92,10 +87,11 @@ export const registerUser = async (req, res) => {
 
     await newUser.save();
 
-    await sendVerificationEmail(email, verificationCode, name);
+    await sendVerificationEmail(normalizedEmail, verificationCode, newUser.name);
 
     res.status(201).json({
       message: "Registration successful. Please check your email for verification code.",
+      userId: newUser._id,
     });
 
   } catch (error) {
@@ -178,7 +174,8 @@ export const resendVerificationCode = async (req, res) => {
   const { email } = req.body;
 
   try {
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user)
       return res.status(404).json({ message: "User not found" });
 
@@ -194,7 +191,7 @@ export const resendVerificationCode = async (req, res) => {
 
     await sendMailPromise({
       from: `"WordSphere Support" <${process.env.EMAIL_USER}>`,
-      to: email,
+      to: normalizedEmail,
       subject: 'Resend: Your WordSphere Verification Code',
       html: `<p>Your new verification code is: <strong>${rawCode}</strong></p><p>This code will expire in 10 minutes.</p>`
     });
@@ -207,21 +204,20 @@ export const resendVerificationCode = async (req, res) => {
   }
 };
 
-
 export const loginUser = async (req, res) => {
   const { identifier, password } = req.body;
 
   try {
-    let user = identifier.includes("@")
-      ? await User.findOne({ email: identifier.toLowerCase() }).select("+password")
-      : await User.findOne({ username: identifier.toLowerCase() }).select("+password");
+    const cleanIdentifier = String(identifier || '').trim().toLowerCase();
+    let user = cleanIdentifier.includes("@")
+      ? await User.findOne({ email: cleanIdentifier }).select("+password")
+      : await User.findOne({ username: cleanIdentifier }).select("+password");
 
     if (!user) return res.status(404).json({ message: "User not found" });
     if (!user.isVerified) return res.status(401).json({ message: "Please verify your email first" });
 
     const isMatch = await user.comparePassword(password.trim());
-if (!isMatch) return res.status(400).json({ message: "Invalid credentials" });
-
+    if (!isMatch) return res.status(400).json({ message: "Invalid credentials" });
 
     const accessToken = generateAccessToken(user);
     const refreshToken = generateRefreshToken(user);
@@ -229,14 +225,13 @@ if (!isMatch) return res.status(400).json({ message: "Invalid credentials" });
     user.refreshToken = refreshToken;
     await user.save();
 
-   await sendMailPromise({
-  from: `"WordSphere Security" <${process.env.EMAIL_USER}>`,
-  to: user.email,
-  subject: 'New Login to WordSphere',
-  template: 'loginAlert',
-  context: { name: user.name },
-});
-
+    await sendMailPromise({
+      from: `"WordSphere Security" <${process.env.EMAIL_USER}>`,
+      to: user.email,
+      subject: 'New Login to WordSphere',
+      template: 'loginAlert',
+      context: { name: user.name },
+    });
 
     res.cookie("refreshToken", refreshToken, {
       httpOnly: true,
@@ -291,7 +286,8 @@ export const requestPasswordReset = async (req, res) => {
   const { email } = req.body;
 
   try {
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) return res.status(404).json({ message: 'No account with this email' });
 
     const resetToken = crypto.randomBytes(32).toString('hex');
@@ -303,14 +299,13 @@ export const requestPasswordReset = async (req, res) => {
 
     const resetUrl = `${process.env.CLIENT_URL}/reset-password?token=${resetToken}`;
 
-  await sendMailPromise({
-  from: `"WordSphere Support" <${process.env.EMAIL_USER}>`,
-  to: email,
-  subject: 'Password Rest Request',
-  template: 'resetPassword',
-  context: { name: user.name, resetLink:resetUrl },
-});
-
+    await sendMailPromise({
+      from: `"WordSphere Support" <${process.env.EMAIL_USER}>`,
+      to: normalizedEmail,
+      subject: 'Password Rest Request',
+      template: 'resetPassword',
+      context: { name: user.name, resetLink: resetUrl },
+    });
 
     res.status(200).json({ message: 'Reset email sent if account exists' });
   } catch (err) {
@@ -339,6 +334,8 @@ export const resetPassword = async (req, res) => {
     res.status(200).json({ message: 'Password updated successfully' });
   } catch (err) {
     console.error("Rest Password error:", err);
-    res.status(500).json({})
+    res.status(500).json({ message: 'Server error while resetting password' });
   }
 };
+
+
