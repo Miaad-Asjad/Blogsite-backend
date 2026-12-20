@@ -31,21 +31,16 @@ const handlebarOptions = {
 transporter.use("compile", hbs(handlebarOptions));
 
 
-// const sendEmail = async ({ to, subject, template, context }) => {
-//   try {
-//     await transporter.sendMail({
-//       from: `"WordSphere Support" <${process.env.EMAIL_USER}>`,
-//       to,
-//       subject,
-//       template,
-//       context,
-//     });
-//     console.log(`Email sent to ${to}`);
-//   } catch (err) {
-//     console.error("Error sending email:", err);
-//     throw new Error("Email sending failed");
-//   }
-// };
+export const sendVerificationEmail = async (to, code, name) => {
+  return transporter.sendMail({
+    from: `"WordSphere Support" <${process.env.EMAIL_USER}>`,
+    to,
+    subject: "Verify your WordSphere email",
+    template: "verifyEmail", 
+    context: { name, code },
+  });
+};
+
 
 
 

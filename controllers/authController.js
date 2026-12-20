@@ -1,4 +1,4 @@
-import jwt from 'jsonwebtoken';
+// import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import nodemailer from 'nodemailer';
 import path from 'path';
@@ -39,6 +39,15 @@ const sendMailPromise = (options) => {
     });
   });
 };
+
+const sendVerificationEmail = (email, code, name) =>
+  sendMailPromise({
+    from: `"WordSphere Support" <${process.env.EMAIL_USER}>`,
+    to: email,
+    subject: 'Verify Your WordSphere Email',
+    template: 'verifyEmail',
+    context: { name, code },
+  });
 
 // JWT Generators
 const generateAccessToken = (user) =>
@@ -305,4 +314,3 @@ export const resetPassword = async (req, res) => {
     res.status(500).json({})
   }
 };
-
