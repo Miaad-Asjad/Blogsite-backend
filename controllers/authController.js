@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import hbs from 'nodemailer-express-handlebars';
 import User from '../models/User.js';
 import crypto from "crypto"; 
+import mongoose from 'mongoose';
 
 
 const __filename = fileURLToPath(import.meta.url);
@@ -111,29 +112,41 @@ export const verifyEmail = async (req, res) => {
   const { userId, code } = req.body;
 
   try {
-    const cleanCode = typeof code === 'string' || typeof code === 'number'
-      ? String(code).trim()
-      : '';
-    if (!userId || !cleanCode) {
-      return res.status(400).json({ message: 'userId and code are required' });
+    const cleanCode =
+      typeof code === "string" || typeof code === "number"
+        ? String(code).trim()
+        : "";
+
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId) || !cleanCode) {
+      return res.status(400).json({ message: "Valid userId and code are required" });
     }
 
-    const user = await User.findById(userId).select("+emailVerificationCode +emailVerificationCodeExpires");
-    if (!user) return res.status(404).json({ message: 'User not found' });
+    const user = await User.findById(userId).select(
+      "+emailVerificationCode +emailVerificationCodeExpires"
+    );
+    if (!user) return res.status(404).json({ message: "User not found" });
 
     if (user.isVerified) {
-      return res.status(200).json({ message: 'Email already verified. You can now login.' });
+      return res
+        .status(200)
+        .json({ message: "Email already verified. You can now login." });
     }
 
-    if (!user.emailVerificationCode || !user.emailVerificationCodeExpires)
-      return res.status(400).json({ message: 'Verification code not set' });
+    if (!user.emailVerificationCode || !user.emailVerificationCodeExpires) {
+      return res.status(400).json({ message: "Verification code not set" });
+    }
 
-    if (user.emailVerificationCodeExpires < Date.now())
-      return res.status(400).json({ message: 'Verification code has expired' });
+    if (user.emailVerificationCodeExpires < Date.now()) {
+      return res.status(400).json({ message: "Verification code has expired" });
+    }
 
-    const isMatch = await bcrypt.compare(cleanCode, user.emailVerificationCode.toString());
-    if (!isMatch)
-      return res.status(400).json({ message: 'Invalid verification code' });
+    const isMatch = await bcrypt.compare(
+      cleanCode,
+      user.emailVerificationCode.toString()
+    );
+    if (!isMatch) {
+      return res.status(400).json({ message: "Invalid verification code" });
+    }
 
     user.isVerified = true;
     user.emailVerificationCode = undefined;
@@ -144,19 +157,20 @@ export const verifyEmail = async (req, res) => {
       await sendMailPromise({
         from: `"WordSphere Support" <${process.env.EMAIL_USER}>`,
         to: user.email,
-        subject: 'Welcome to WordSphere!',
-        template: 'welcome',
+        subject: "Welcome to WordSphere!",
+        template: "welcome",
         context: { name: user.name },
       });
     } catch (mailErr) {
       console.error("Welcome email error:", mailErr);
     }
 
-    res.status(200).json({ message: 'Email verified successfully. You can now login.' });
-
+    res
+      .status(200)
+      .json({ message: "Email verified successfully. You can now login." });
   } catch (err) {
     console.error("Verification error:", err);
-    res.status(500).json({ message: 'Server error during verification' });
+    res.status(500).json({ message: "Server error during verification" });
   }
 };
 
