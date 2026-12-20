@@ -107,13 +107,23 @@ export const registerUser = async (req, res) => {
   }
 };
 
-
 export const verifyEmail = async (req, res) => {
   const { userId, code } = req.body;
 
   try {
+    const cleanCode = typeof code === 'string' || typeof code === 'number'
+      ? String(code).trim()
+      : '';
+    if (!userId || !cleanCode) {
+      return res.status(400).json({ message: 'userId and code are required' });
+    }
+
     const user = await User.findById(userId).select("+emailVerificationCode +emailVerificationCodeExpires");
     if (!user) return res.status(404).json({ message: 'User not found' });
+
+    if (user.isVerified) {
+      return res.status(200).json({ message: 'Email already verified. You can now login.' });
+    }
 
     if (!user.emailVerificationCode || !user.emailVerificationCodeExpires)
       return res.status(400).json({ message: 'Verification code not set' });
@@ -121,7 +131,7 @@ export const verifyEmail = async (req, res) => {
     if (user.emailVerificationCodeExpires < Date.now())
       return res.status(400).json({ message: 'Verification code has expired' });
 
-    const isMatch = await bcrypt.compare(code.trim(), user.emailVerificationCode.toString());
+    const isMatch = await bcrypt.compare(cleanCode, user.emailVerificationCode.toString());
     if (!isMatch)
       return res.status(400).json({ message: 'Invalid verification code' });
 
@@ -130,13 +140,17 @@ export const verifyEmail = async (req, res) => {
     user.emailVerificationCodeExpires = undefined;
     await user.save();
 
-    await sendMailPromise({
-      from: `"WordSphere Support" <${process.env.EMAIL_USER}>`,
-      to: user.email,
-      subject: 'Welcome to WordSphere!',
-      template: 'welcome',
-      context: { name: user.name },
-    });
+    try {
+      await sendMailPromise({
+        from: `"WordSphere Support" <${process.env.EMAIL_USER}>`,
+        to: user.email,
+        subject: 'Welcome to WordSphere!',
+        template: 'welcome',
+        context: { name: user.name },
+      });
+    } catch (mailErr) {
+      console.error("Welcome email error:", mailErr);
+    }
 
     res.status(200).json({ message: 'Email verified successfully. You can now login.' });
 
