@@ -45,7 +45,7 @@ const sendVerificationEmail = (email, code, name) =>
     from: `"WordSphere Support" <${process.env.EMAIL_USER}>`,
     to: email,
     subject: 'Verify Your WordSphere Email',
-    template: 'verifyEmail',
+    template: 'verifyCode',
     context: { name, code },
   });
 
