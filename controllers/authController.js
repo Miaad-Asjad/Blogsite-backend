@@ -208,15 +208,21 @@ export const loginUser = async (req, res) => {
   const { identifier, password } = req.body;
 
   try {
-    const cleanIdentifier = String(identifier || '').trim().toLowerCase();
-    let user = cleanIdentifier.includes("@")
+    const cleanIdentifier = String(identifier || "").trim().toLowerCase();
+    const cleanPassword = typeof password === "string" ? password.trim() : "";
+
+    if (!cleanIdentifier || !cleanPassword) {
+      return res.status(400).json({ message: "Identifier and password are required" });
+    }
+
+    const user = cleanIdentifier.includes("@")
       ? await User.findOne({ email: cleanIdentifier }).select("+password")
       : await User.findOne({ username: cleanIdentifier }).select("+password");
 
     if (!user) return res.status(404).json({ message: "User not found" });
     if (!user.isVerified) return res.status(401).json({ message: "Please verify your email first" });
 
-    const isMatch = await user.comparePassword(password.trim());
+    const isMatch = await user.comparePassword(cleanPassword);
     if (!isMatch) return res.status(400).json({ message: "Invalid credentials" });
 
     const accessToken = generateAccessToken(user);
@@ -225,35 +231,45 @@ export const loginUser = async (req, res) => {
     user.refreshToken = refreshToken;
     await user.save();
 
-    await sendMailPromise({
-      from: `"WordSphere Security" <${process.env.EMAIL_USER}>`,
-      to: user.email,
-      subject: 'New Login to WordSphere',
-      template: 'loginAlert',
-      context: { name: user.name },
-    });
+    try {
+      await sendMailPromise({
+        from: `"WordSphere Security" <${process.env.EMAIL_USER}>`,
+        to: user.email,
+        subject: "New Login to WordSphere",
+        template: "loginAlert",
+        context: { name: user.name },
+      });
+    } catch (mailErr) {
+      console.error("Login alert email error:", mailErr);
+    }
 
-    res.cookie("refreshToken", refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "Strict",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    }).status(200).json({
-      user: {
-        _id: user._id,
-        name: user.name,
-        username: user.username,
-        email: user.email,
-        profilePicture: user.profilePicture,
-      },
-      accessToken,
-      refreshToken,
-    });
+    res
+      .cookie("refreshToken", refreshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "Strict",
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      })
+      .status(200)
+      .json({
+        user: {
+          _id: user._id,
+          name: user.name,
+          username: user.username,
+          email: user.email,
+          profilePicture: user.profilePicture,
+        },
+        accessToken,
+        refreshToken,
+      });
   } catch (err) {
     console.error("Error in login:", err);
     res.status(500).json({ message: "Server error while logging in" });
   }
 };
+
+
+
 
 export const refreshAccessToken = async (req, res) => {
   const token = req.cookies.refreshToken;
